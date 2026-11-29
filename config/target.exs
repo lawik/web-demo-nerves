@@ -1,10 +1,20 @@
 import Config
 
-# Use shoehorn to start the main application. See the shoehorn
-# library documentation for more control in ordering how OTP
-# applications are started and handling failures.
+# Start nerves_runtime before the other applications.
+config :nerves, application_sort: [init: [:nerves_runtime]]
 
-config :shoehorn, init: [:nerves_runtime]
+# The board (WebDemoNerves.Board). The system's virtual board names its GPIO
+# lines GPIO0 to GPIO27, like a Raspberry Pi; these are the ones the demo's
+# LEDs and buttons are on. The page (jsnerves' nerves-vm.js) has the same
+# table.
+config :web_demo_nerves, :gpio_lines, %{
+  "LED_READY" => "GPIO17",
+  "LED_SLOT_A" => "GPIO22",
+  "LED_SLOT_B" => "GPIO23",
+  "BUTTON_1" => "GPIO5",
+  "BUTTON_2" => "GPIO6",
+  "BUTTON_3" => "GPIO13"
+}
 
 # Enable the system startup guard to check that all OTP applications
 # started. If they didn't and you're on a Nerves system that supports

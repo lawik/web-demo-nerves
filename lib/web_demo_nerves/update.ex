@@ -1,13 +1,11 @@
 defmodule WebDemoNerves.Update do
   @moduledoc """
-  Firmware updates without a network: the page puts the update into a scratch
-  area of the disk, and `install/0` applies it from there.
+  Firmware updates without a network: the page puts the update into
+  `/tmp/update.fw`, and `install/0` applies it from there.
 
-  The scratch area is the last 8 MB of `/dev/vda`, after the last partition
-  (jsnerves' `extract_firmware.sh` adds it to the disk image). It starts with
-  a header, `"NFWU"` and the size of the firmware file in bytes (32 bits,
-  big-endian), and the `.fw` file follows. The file is an ordinary fwup
-  archive, usually a delta against the firmware that runs.
+  The page writes the file through the system's guest agent (jsnerves'
+  `board.sendUpdate()`). It is an ordinary fwup archive, usually a delta
+  against the firmware that runs.
 
   `install/0` hands it to fwup's `upgrade` task, which writes the slot that is
   not running, and reboots into it. The new firmware is validated once its
@@ -20,20 +18,16 @@ defmodule WebDemoNerves.Update do
   """
   alias WebDemoNerves.Board
 
-  @device "/dev/vda"
-  @scratch_bytes 8 * 1024 * 1024
-  @magic "NFWU"
   @file_path "/tmp/update.fw"
 
   @doc """
-  Apply the update the page left in the scratch area and reboot into it
+  Apply the update the page left in `/tmp/update.fw` and reboot into it
   """
   @spec install() :: :ok | {:error, term()}
   def install() do
     Board.tell(1, "applying")
 
-    with {:ok, firmware} <- read(),
-         :ok <- File.write(@file_path, firmware),
+    with true <- File.exists?(@file_path) || {:error, :no_update},
          :ok <- fwup() do
       File.rm(@file_path)
       Board.tell(1, "ok")
@@ -57,34 +51,9 @@ defmodule WebDemoNerves.Update do
     Nerves.Runtime.revert()
   end
 
-  # The firmware file in the scratch area. The page wrote it under the
-  # kernel, so what Linux has cached of that part of the disk is dropped
-  # first.
-  defp read() do
-    _ = File.write("/proc/sys/vm/drop_caches", "1")
-
-    with {:ok, sectors} <- File.read("/sys/block/vda/size"),
-         start = String.to_integer(String.trim(sectors)) * 512 - @scratch_bytes,
-         {:ok, device} <- :file.open(@device, [:read, :raw, :binary]) do
-      result =
-        case :file.pread(device, start, 8) do
-          {:ok, <<@magic, size::32>>} when size > 0 and size <= @scratch_bytes - 8 ->
-            :file.pread(device, start + 8, size)
-
-          {:ok, _other} ->
-            {:error, :no_update}
-
-          other ->
-            other
-        end
-
-      :file.close(device)
-      result
-    end
-  end
-
   defp fwup() do
-    args = ["-a", "-d", @device, "-t", "upgrade", "-i", @file_path]
+    device = Nerves.Runtime.KV.get("nerves_fw_devpath") || "/dev/wda"
+    args = ["-a", "-d", device, "-t", "upgrade", "-i", @file_path]
 
     case System.cmd("fwup", args, stderr_to_stdout: true, into: IO.stream(:stdio, :line)) do
       {_, 0} -> :ok

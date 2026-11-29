@@ -2,15 +2,15 @@ defmodule WebDemoNerves.MixProject do
   use Mix.Project
 
   @app :web_demo_nerves
-  @version "1.2.2"
-  @all_targets [:jslinux]
+  @version "1.3.0"
+  @all_targets [:unkernel]
 
   def project do
     [
       app: @app,
       version: @version,
       elixir: "~> 1.20",
-      archives: [nerves_bootstrap: "~> 1.17"],
+      archives: [nerves_bootstrap: "~> 1.13"],
       listeners: listeners(Mix.target(), Mix.env()),
       start_permanent: Mix.env() == :prod,
       deps: deps(),
@@ -34,8 +34,7 @@ defmodule WebDemoNerves.MixProject do
   defp deps do
     [
       # Dependencies for all targets
-      {:nerves, "~> 1.13", runtime: false},
-      {:shoehorn, "~> 0.9.1"},
+      {:nerves, "~> 2.0.0-pre.10", runtime: false},
       {:logger_backends, "~> 1.0"},
       {:ring_logger, "~> 0.11.0"},
       {:toolshed, "~> 0.5.0"},
@@ -60,15 +59,15 @@ defmodule WebDemoNerves.MixProject do
       {:nerves_motd, "~> 0.1.18", targets: @all_targets},
 
       # Dependencies for specific targets
-      # The jslinux system (Nerves on a RISC-V machine emulated by TinyEMU in
-      # a browser). Tags of the fork have a prebuilt artifact on its GitHub
-      # releases, which mix deps.get downloads. To build the system from a
-      # checkout instead: path: "../nerves_system_jslinux", nerves: [compile: true]
-      {:nerves_system_jslinux,
-       github: "underjord/nerves_system_jslinux",
-       tag: "v0.4.3",
+      # Steffen Deusch's unkernel system: Linux compiled to WebAssembly, with
+      # an aarch64 emulator under the Nerves user space, in a browser. This
+      # is a fork of it with an I2C adapter (virtio-i2c). Tags have a prebuilt
+      # artifact on GitHub releases, which mix downloads.
+      {:nerves_system_unkernel,
+       github: "lawik/nerves_system_unkernel",
+       tag: "v0.2.1-i2c.1",
        runtime: false,
-       targets: :jslinux}
+       targets: :unkernel}
     ]
   end
 
@@ -76,8 +75,8 @@ defmodule WebDemoNerves.MixProject do
     [
       overwrite: true,
       cookie: "#{@app}_cookie",
-      include_erts: &Nerves.Release.erts/0,
-      steps: [&Nerves.Release.init/1, :assemble],
+      include_erts: &Nerves.erts/0,
+      steps: [&Nerves.init_release/1, :assemble],
       strip_beams: Mix.env() == :prod or [keep: ["Docs"]]
     ]
   end

@@ -2,12 +2,14 @@ defmodule WebDemoNerves.Board do
   @moduledoc """
   The board's LEDs, buttons and sensors.
 
-  The emulated machine has a virtio GPIO controller and a virtio I2C
-  adapter (`gpio0` and `i2c0` in jsnerves' `nerves.cfg`). Linux makes them
-  `/dev/gpiochip0` and `/dev/i2c-0`, and the page on the other side shows the
-  LEDs, presses the buttons and answers for the sensors.
+  The machine has a GPIO chip (the system's virtual board, a gpio-sim chip)
+  and a virtio I2C adapter. Linux makes them `/dev/gpiochip0` and
+  `/dev/i2c-0`, and the page on the other side shows the LEDs, presses the
+  buttons and answers for the sensors.
 
-  GPIO lines, by name:
+  GPIO lines, by the names this board gives them. The chip calls its lines
+  `GPIO0` to `GPIO27`; `config :web_demo_nerves, :gpio_lines` says which is
+  which:
 
   * `LED_SLOT_A`, `LED_SLOT_B` - outputs, on for the firmware slot that runs
   * `LED_READY` - output, on while the system is up (this application runs)
@@ -15,6 +17,13 @@ defmodule WebDemoNerves.Board do
     are logged for now
 
   The power LED is not a GPIO: the page lights it while the machine runs.
+
+  The page starts the machine from a snapshot, and unkernel cannot take one
+  while a program waits for a GPIO interrupt. So the buttons can be let go
+  and taken up again: `disarm/0` closes them (the tool that makes the
+  snapshot calls it first), and `arm/0` opens them and watches for edges.
+  A restored machine is armed by the page, which sends the Erlang VM
+  `SIGUSR2` (`killall -USR2 beam.smp`); a machine that boots arms itself.
 
   I2C sensors on `i2c-0`:
 
@@ -56,6 +65,18 @@ defmodule WebDemoNerves.Board do
       end
     end
   end
+
+  @doc """
+  Watch the buttons for presses (interrupts on both edges)
+  """
+  @spec arm() :: :ok
+  def arm(), do: GenServer.call(__MODULE__, :arm)
+
+  @doc """
+  Let go of the buttons, so that nothing waits for a GPIO interrupt
+  """
+  @spec disarm() :: :ok
+  def disarm(), do: GenServer.call(__MODULE__, :disarm)
 
   @doc """
   Tell the page something: a line of text in one of the mailbox's registers
@@ -100,9 +121,11 @@ defmodule WebDemoNerves.Board do
         {name, output(name, if(slot == active, do: 1, else: 0))}
       end
 
-    buttons = for name <- @buttons, gpio = input(name), do: gpio
+    # SIGUSR2 arms the buttons (see the module documentation)
+    :os.set_signal(:sigusr2, :handle)
+    :ok = :gen_event.add_handler(:erl_signal_server, WebDemoNerves.Board.Signal, self())
 
-    {:ok, %{leds: leds, ready: nil, buttons: buttons}, {:continue, :ready}}
+    {:ok, %{leds: leds, ready: nil, buttons: arm_buttons()}, {:continue, :ready}}
   end
 
   @impl GenServer
@@ -112,6 +135,16 @@ defmodule WebDemoNerves.Board do
   end
 
   @impl GenServer
+  def handle_call(:arm, _from, state), do: {:reply, :ok, arm(state)}
+
+  def handle_call(:disarm, _from, state) do
+    Enum.each(state.buttons, &Circuits.GPIO.close/1)
+    {:reply, :ok, %{state | buttons: []}}
+  end
+
+  @impl GenServer
+  def handle_info(:sigusr2, state), do: {:noreply, arm(state)}
+
   def handle_info({:circuits_gpio, %{ref: name, value: value}}, state) do
     Logger.info("#{name} #{if value == 1, do: "pressed", else: "released"}")
     {:noreply, state}
@@ -119,9 +152,15 @@ defmodule WebDemoNerves.Board do
 
   # Say what runs, and again once it is validated: new firmware is validated
   # a little after it has started (the startup guard)
+  # (and until the page has heard it: nothing answers at the mailbox's
+  # address while no page is there)
   def handle_info(:report, state) do
-    _ = report()
-    if not Nerves.Runtime.firmware_valid?(), do: Process.send_after(self(), :report, 1_000)
+    told = report()
+
+    if told != :ok or not Nerves.Runtime.firmware_valid?() do
+      Process.send_after(self(), :report, 1_000)
+    end
+
     {:noreply, state}
   end
 
@@ -132,8 +171,18 @@ defmodule WebDemoNerves.Board do
     if ready, do: Circuits.GPIO.write(ready, 0)
   end
 
+  defp arm(%{buttons: []} = state), do: %{state | buttons: arm_buttons()}
+  defp arm(state), do: state
+
+  defp arm_buttons(), do: for(name <- @buttons, gpio = input(name), do: gpio)
+
+  # the chip's name for one of the board's lines
+  defp line(name) do
+    Map.get(Application.get_env(:web_demo_nerves, :gpio_lines, %{}), name, name)
+  end
+
   defp output(name, value) do
-    case Circuits.GPIO.open(name, :output, initial_value: value) do
+    case Circuits.GPIO.open(line(name), :output, initial_value: value) do
       {:ok, gpio} ->
         gpio
 
@@ -144,7 +193,7 @@ defmodule WebDemoNerves.Board do
   end
 
   defp input(name) do
-    with {:ok, gpio} <- Circuits.GPIO.open(name, :input),
+    with {:ok, gpio} <- Circuits.GPIO.open(line(name), :input, pull_mode: :pulldown),
          {:ok, _ref} <- Circuits.GPIO.subscribe(gpio, tag: name, trigger: :both) do
       gpio
     else

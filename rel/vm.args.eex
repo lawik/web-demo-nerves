@@ -26,8 +26,10 @@
 
 ## Choose whether to load all code at system startup
 ## See https://www.erlang.org/doc/system/system_principles.html#code-loading-strategy
-## Slow devices sometimes benefit from choosing embedded mode
-##-mode interactive
+## Interactive: a module is loaded when it is first used. Embedded mode loads
+## all of them at startup, and the BEAM's JIT compiles each one under
+## emulation, which more than doubles the time to the prompt.
+-mode interactive
 
 # Load code as per the boot script since not using archives
 # See https://www.erlang.org/doc/man/init.html#command-line-flags
