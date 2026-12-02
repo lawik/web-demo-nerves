@@ -2,7 +2,7 @@ defmodule WebDemoNerves.MixProject do
   use Mix.Project
 
   @app :web_demo_nerves
-  @version "1.3.1"
+  @version "1.4.1"
   @all_targets [:unkernel]
 
   def project do

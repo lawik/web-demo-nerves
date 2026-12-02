@@ -99,7 +99,9 @@ defmodule WebDemoNerves.Board do
   @doc """
   Tell the page which firmware slot runs, which version each slot holds and
   whether the running firmware is validated (fwup refuses to upgrade one that
-  is not): `active=a a=1.2.2 b=1.2.3 valid=1`
+  is not): `active=a a=1.2.2 b=1.2.3 valid=1`. Firmware that is not validated
+  also says how many seconds it has left before it is reverted
+  (`WebDemoNerves.Validator`): `active=b a=1.2.2 b=1.2.3 valid=0 revert_in=14`
   """
   @spec report() :: :ok | {:error, term()}
   def report() do
@@ -108,7 +110,11 @@ defmodule WebDemoNerves.Board do
     tell(
       0,
       "active=#{kv["nerves_fw_active"]} a=#{kv["a.nerves_fw_version"]} b=#{kv["b.nerves_fw_version"]}" <>
-        " valid=#{if Nerves.Runtime.firmware_valid?(), do: 1, else: 0}"
+        " valid=#{if Nerves.Runtime.firmware_valid?(), do: 1, else: 0}" <>
+        case WebDemoNerves.Validator.seconds_left() do
+          nil -> ""
+          seconds -> " revert_in=#{seconds}"
+        end
     )
   end
 
@@ -154,8 +160,8 @@ defmodule WebDemoNerves.Board do
     {:noreply, state}
   end
 
-  # Say what runs, and again once it is validated: new firmware is validated
-  # a little after it has started (the startup guard)
+  # Say what runs, and every second until it is validated: new firmware is
+  # validated once everything has started, or reverted (the validator)
   # (and until the page has heard it: nothing answers at the mailbox's
   # address while no page is there)
   def handle_info(:report, state) do
