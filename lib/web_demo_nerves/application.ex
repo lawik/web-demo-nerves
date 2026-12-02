@@ -39,7 +39,9 @@ defmodule WebDemoNerves.Application do
         # {Target.Worker, arg},
         # first: it reverts firmware whose other children do not start
         WebDemoNerves.Validator,
-        WebDemoNerves.Board
+        WebDemoNerves.Board,
+        # this version's fault: it does not start
+        WebDemoNerves.Fault
       ]
     end
   end

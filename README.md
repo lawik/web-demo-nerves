@@ -61,6 +61,12 @@ It is a `mix nerves.new` project with these changes for the target:
   sends it when the firmware is valid.
 * Versions to update between, each a tag: `v1.4.0` is in the page's disk
   image, and `v1.4.1` gives the ready LED a heartbeat.
+* **This is `v1.4.2-broken`, which is broken on purpose**, for the page to
+  offer as an update that goes wrong: its application waits for a sensor
+  the board does not have and never finishes starting
+  (`WebDemoNerves.Fault`). It is not validated, the validator reboots it
+  after 20 s and the boot loader goes back to the firmware before it. It is
+  a branch of its own (`broken`) and is not meant to be merged.
 
 Everything else is the template: Toolshed and the MOTD in
 `rootfs_overlay/etc/iex.exs` and RingLogger.
