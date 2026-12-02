@@ -47,12 +47,23 @@ It is a `mix nerves.new` project with these changes for the target:
   back. When it starts, the firmware writes which slot runs and the version
   in each to a mailbox on I2C (`0x51`), which is how the page knows what to
   offer.
-* Two versions to update between, tagged `v1.3.0` and `v1.3.1`: 1.3.1 gives
-  the ready LED a heartbeat. The page's disk image holds 1.3.0.
+* `WebDemoNerves.Validator`: automatic revert. New firmware runs on trial:
+  the boot loader (the page's, see jsnerves) boots a slot that is not
+  validated once, and goes back to the other slot the next time. The
+  validator validates new firmware once every application of the release
+  has started. Firmware that has not got there 20 s after the Erlang VM
+  started is rebooted, and so reverted. It takes the place of the
+  Nerves.Runtime startup guard, whose deadline is 15 minutes. Until it is
+  validated the firmware tells the page how long it has left
+  (`revert_in=14` in the mailbox). Firmware that hangs before the validator
+  runs is rebooted by nerves_heart, which wants its initialization handshake
+  within a minute (`HEART_INIT_TIMEOUT` in `rel/vm.args.eex`); the validator
+  sends it when the firmware is valid.
+* Versions to update between, each a tag: `v1.4.0` is in the page's disk
+  image, and `v1.4.1` gives the ready LED a heartbeat.
 
 Everything else is the template: Toolshed and the MOTD in
-`rootfs_overlay/etc/iex.exs`, RingLogger, and the Nerves.Runtime startup
-guard, which validates new firmware once all applications have started.
+`rootfs_overlay/etc/iex.exs` and RingLogger.
 
 ## Build and run
 
