@@ -16,12 +16,11 @@ config :web_demo_nerves, :gpio_lines, %{
   "BUTTON_3" => "GPIO13"
 }
 
-# Enable the system startup guard to check that all OTP applications
-# started. If they didn't and you're on a Nerves system that supports
-# test runs of new firmware, the firmware will automatically roll
-# back to the previous version. Delete this if implementing your own
-# way of validating that firmware is good.
-config :nerves_runtime, startup_guard_enabled: true
+# New firmware is validated by WebDemoNerves.Validator, in place of the
+# Nerves.Runtime startup guard: it gives firmware 20 s to start everything,
+# where the guard gives it 15 minutes, and reboots it if it has not. The
+# boot loader then goes back to the previous firmware.
+config :nerves_runtime, startup_guard_enabled: false
 
 # Give the firmware status read when Nerves.Runtime.KV first loads 4 s instead
 # of 1 s: fwup starts slowly on the emulated CPU while the system boots.

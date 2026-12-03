@@ -9,8 +9,9 @@ defmodule WebDemoNerves.Update do
 
   `install/0` hands it to fwup's `upgrade` task, which writes the slot that is
   not running, and reboots into it. The new firmware is validated once its
-  applications have started (`startup_guard_enabled`); `revert/0` goes back
-  to the slot that ran before.
+  applications have started, and reverted if they have not after 20 s
+  (`WebDemoNerves.Validator`); `revert/0` goes back to the slot that ran
+  before.
 
   The page follows along through the board's mailbox
   (`WebDemoNerves.Board.tell/2`, register 1): `applying`, then `ok` or

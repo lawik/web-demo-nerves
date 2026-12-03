@@ -37,6 +37,8 @@ defmodule WebDemoNerves.Application do
         # Children for all targets except host
         # Starts a worker by calling: Target.Worker.start_link(arg)
         # {Target.Worker, arg},
+        # first: it reverts firmware whose other children do not start
+        WebDemoNerves.Validator,
         WebDemoNerves.Board
       ]
     end
